@@ -1,0 +1,1872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Water Sort</title>
+  <style>
+    :root {
+      --bg: rgb(22, 23, 29);
+      --surface: rgb(32, 35, 46);
+      --surface-hover: rgb(44, 48, 62);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(255, 255, 255, 0.24);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --tube-w: 62px;
+      --tube-h: 212px;
+      --seg-h: 47px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.06), transparent 42%),
+        radial-gradient(circle at 82% 88%, rgba(168, 85, 247, 0.06), transparent 44%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 18px;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    /* HUD */
+    .hud {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    }
+
+    .pill-label {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .pill-value {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+      min-width: 22px;
+      text-align: center;
+    }
+
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 46px;
+      min-width: 46px;
+      padding: 0 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+      touch-action: manipulation;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(52, 211, 153, 0.22));
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+    }
+
+    .btn.icon-only {
+      padding: 0;
+      width: 46px;
+    }
+
+    .btn svg {
+      width: 19px;
+      height: 19px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Deadlock Pill */
+    .banner {
+      min-height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 2px 0;
+    }
+
+    .banner-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--warn);
+      opacity: 0;
+      transform: translate3d(0, -6px, 0);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+
+    .banner-pill.show {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* Board */
+    .board-wrap {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 4px 10px;
+      overflow-y: auto;
+      position: relative;
+    }
+
+    .board {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      width: 100%;
+    }
+
+    .tube-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .tube-slot {
+      position: relative;
+      width: calc(var(--tube-w) + 12px);
+      height: calc(var(--tube-h) + 14px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      z-index: 1;
+      flex-shrink: 0;
+    }
+
+    .tube-slot.elevated {
+      z-index: 50;
+    }
+
+    .tube-slot.busy .tube {
+      border-color: rgba(251, 191, 36, 0.62);
+    }
+
+    .tube-mover {
+      position: relative;
+      width: var(--tube-w);
+      height: var(--tube-h);
+      transform: translate3d(0, 0, 0) rotate(0deg);
+      transform-origin: center center;
+      will-change: transform;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tube-slot.selected .tube-mover {
+      transform: translate3d(0, -24px, 0) rotate(0deg);
+    }
+
+    .tube-slot.shake .tube-mover {
+      animation: tubeShake 0.28s ease;
+    }
+
+    @keyframes tubeShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      22% { transform: translate3d(-6px, 0, 0); }
+      44% { transform: translate3d(6px, 0, 0); }
+      66% { transform: translate3d(-4px, 0, 0); }
+      88% { transform: translate3d(4px, 0, 0); }
+    }
+
+    .tube {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 2.5px solid rgba(226, 232, 240, 0.3);
+      border-top: none;
+      border-radius: 4px 4px 31px 31px;
+      background: linear-gradient(90deg,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0.02) 32%,
+        rgba(255, 255, 255, 0.01) 68%,
+        rgba(255, 255, 255, 0.06) 100%);
+      box-shadow:
+        inset 0 -8px 16px rgba(0, 0, 0, 0.38),
+        0 14px 26px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column-reverse;
+      overflow: hidden;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .tube-rim {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      transform: translate3d(-50%, 0, 0);
+      width: calc(var(--tube-w) + 8px);
+      height: 8px;
+      border-radius: 999px;
+      border: 2px solid rgba(226, 232, 240, 0.38);
+      background: rgba(255, 255, 255, 0.09);
+      pointer-events: none;
+      z-index: 4;
+      transition: border-color 0.2s ease;
+    }
+
+    .tube::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      bottom: 22px;
+      left: 7px;
+      width: 5px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.03));
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .tube-slot.selected .tube {
+      border-color: rgba(56, 189, 248, 0.9);
+      box-shadow:
+        inset 0 -8px 16px rgba(0, 0, 0, 0.38),
+        0 0 22px rgba(56, 189, 248, 0.34),
+        0 20px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .tube-slot.selected .tube-rim {
+      border-color: rgba(56, 189, 248, 0.95);
+    }
+
+    .tube-slot.completed .tube {
+      border-color: rgba(52, 211, 153, 0.85);
+      box-shadow:
+        inset 0 -8px 16px rgba(0, 0, 0, 0.38),
+        0 0 22px rgba(52, 211, 153, 0.3),
+        0 14px 26px rgba(0, 0, 0, 0.4);
+    }
+
+    .tube-slot.completed .tube-rim {
+      border-color: rgba(52, 211, 153, 0.9);
+    }
+
+    .complete-badge {
+      position: absolute;
+      top: -16px;
+      left: 50%;
+      transform: translate3d(-50%, 0, 0) scale(0);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--success);
+      color: #06281e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.55);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .tube-slot.completed .complete-badge {
+      transform: translate3d(-50%, 0, 0) scale(1);
+    }
+
+    .liquid {
+      width: 100%;
+      height: var(--seg-h);
+      flex-shrink: 0;
+      position: relative;
+      transform-origin: bottom center;
+      will-change: transform;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+
+    .liquid:first-child {
+      border-radius: 0 0 28px 28px;
+    }
+
+    /* Footer Controls */
+    .controls {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Overlays */
+    #pourSvg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 45;
+    }
+
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 15, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 70;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 450px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: rgb(28, 30, 39);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 24px 22px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      transform: scale(0.95);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-overlay.open .modal {
+      transform: scale(1);
+    }
+
+    .modal-title {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .modal-sub {
+      margin: 0 0 18px;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .win-stars {
+      font-size: 24px;
+      letter-spacing: 6px;
+      color: var(--warn);
+      margin: -8px 0 14px;
+    }
+
+    .win-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .level-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .level-jump-input {
+      width: 112px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    .level-jump-input:focus {
+      border-color: var(--accent);
+    }
+
+    .level-nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+      gap: 10px;
+      margin: 14px 0 20px;
+    }
+
+    .lvl-tile {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .lvl-tile.milestone {
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.18);
+    }
+
+    .lvl-milestone-tag {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--warn);
+      text-transform: uppercase;
+    }
+
+    .lvl-stars {
+      font-size: 9px;
+      line-height: 1;
+      color: var(--warn);
+      letter-spacing: 0.5px;
+    }
+
+    .lvl-tile:hover:not(.locked) {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    .lvl-tile.current {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.22);
+    }
+
+    .lvl-tile.done {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(52, 211, 153, 0.12);
+    }
+
+    .lvl-tile.locked {
+      opacity: 0.32;
+      cursor: not-allowed;
+    }
+
+    .lvl-best {
+      font-size: 9px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 720px) {
+      :root {
+        --tube-w: 50px;
+        --tube-h: 174px;
+        --seg-h: 38px;
+      }
+      .tube-row { gap: 12px; }
+      .board { gap: 28px; }
+      .app { padding: 10px 10px 14px; }
+      .pill { padding: 8px 11px; }
+      .btn { min-height: 44px; padding: 0 12px; font-size: 12px; }
+    }
+
+    @media (max-width: 440px) {
+      :root {
+        --tube-w: 42px;
+        --tube-h: 148px;
+        --seg-h: 32px;
+      }
+      .tube-row { gap: 8px; }
+      .board { gap: 22px; }
+      .tube-slot { width: calc(var(--tube-w) + 6px); height: calc(var(--tube-h) + 6px); }
+      .tube { border-width: 2px; border-radius: 4px 4px 21px 21px; }
+      .liquid:first-child { border-radius: 0 0 19px 19px; }
+    }
+
+    @media (max-height: 540px) {
+      :root {
+        --tube-w: 44px;
+        --tube-h: 142px;
+        --seg-h: 31px;
+      }
+      .board { gap: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <svg id="pourSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <canvas id="confettiCanvas"></canvas>
+
+  <div class="app">
+    <header class="hud">
+      <div class="hud-group">
+        <div class="pill">
+          <span class="pill-label">Level</span>
+          <span class="pill-value" id="hudLevel">1</span>
+        </div>
+        <div class="pill">
+          <span class="pill-label">Moves</span>
+          <span class="pill-value" id="hudMoves">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button class="btn" id="btnLevels" aria-label="Levels">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          <span>Levels</span>
+        </button>
+        <button class="btn icon-only" id="btnSound" aria-label="Toggle Sound">
+          <svg id="iconSoundOn" viewBox="0 0 24 24">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="iconSoundOff" viewBox="0 0 24 24" style="display:none; color:var(--danger);">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="banner">
+      <div class="banner-pill" id="deadlockBanner">
+        No valid moves left — try Undo, +1 Tube, or Restart
+      </div>
+    </div>
+
+    <main class="board-wrap">
+      <div class="board" id="board"></div>
+    </main>
+
+    <footer class="controls">
+      <button class="btn" id="btnUndo" disabled>
+        <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"></path><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+        <span>Undo</span>
+      </button>
+      <button class="btn" id="btnAddTube">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+        <span>+1 Tube</span>
+      </button>
+      <button class="btn" id="btnRestart">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+        <span>Restart</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Deadlock Modal -->
+  <div class="modal-overlay" id="deadlockModal">
+    <div class="modal">
+      <h2 class="modal-title" style="color: var(--warn);">Out of Moves</h2>
+      <p class="modal-sub">No valid pours remain on this board.</p>
+      <div class="modal-actions">
+        <button class="btn" id="btnDeadlockUndo">Undo</button>
+        <button class="btn" id="btnDeadlockAddTube">+1 Tube</button>
+        <button class="btn primary" id="btnDeadlockRestart">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win Modal -->
+  <div class="modal-overlay" id="winModal">
+    <div class="modal">
+      <h2 class="modal-title" style="color: var(--success);">Level Cleared</h2>
+      <p class="modal-sub" id="winSub">Level 1 complete</p>
+      <div class="win-stars" id="winStars">★★★</div>
+      <div class="win-stats">
+        <div class="stat-card">
+          <div class="pill-label">Moves</div>
+          <div class="pill-value" id="winMoves">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="pill-label">Best</div>
+          <div class="pill-value" id="winBest" style="color: var(--warn);">0</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnWinReplay">Replay</button>
+        <button class="btn primary" id="btnNextLevel">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Infinite Levels Modal -->
+  <div class="modal-overlay" id="levelsModal">
+    <div class="modal">
+      <h2 class="modal-title">Infinite Levels</h2>
+      <p class="modal-sub">Jump to any unlocked level · Milestones at 10, 25, 50, 100+</p>
+      <div class="level-toolbar">
+        <input type="number" min="1" step="1" id="levelJumpInput" class="level-jump-input" placeholder="Level #" aria-label="Jump to level number" />
+        <button class="btn primary" id="btnJumpLevel" style="min-height:40px; padding:0 14px;">Go</button>
+        <button class="btn" id="btnCurrentLevel" style="min-height:40px; padding:0 12px;">Current</button>
+        <button class="btn" id="btnNextUnplayed" style="min-height:40px; padding:0 12px;">Next Unplayed</button>
+      </div>
+      <div class="level-nav-row">
+        <button class="btn" id="btnPrevChunk" style="min-height:36px; padding:0 12px;">Prev</button>
+        <span id="levelRangeLabel">Levels 1 – 24</span>
+        <button class="btn" id="btnNextChunk" style="min-height:36px; padding:0 12px;">Next</button>
+      </div>
+      <div class="level-grid" id="levelGrid"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCloseLevels">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const CAPACITY = 4;
+      const STORAGE_KEY = 'water_sort_save_v2';
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const LEVEL_CHUNK_SIZE = 24;
+      const MILESTONES = new Set([10, 25, 50, 100, 200, 500, 1000]);
+
+      const LIQUID_COLORS = [
+        '#00E5FF', '#FF5C5C', '#FBBF24', '#22E6A8',
+        '#A855F7', '#FF4FD8', '#38BDF8', '#A3E635',
+        '#FB923C', '#F472B6', '#2DD4BF', '#FB7185',
+        '#818CF8', '#FACC15', '#4ADE80', '#E879F9'
+      ];
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      class SoundEngine {
+        constructor(enabled = true) {
+          this.enabled = enabled;
+          this.ctx = null;
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        setEnabled(val) {
+          this.enabled = Boolean(val);
+        }
+
+        tone(freq, dur, type = 'sine', vol = 0.14, slideTo = null, delay = 0) {
+          if (!this.enabled || !this.ctx) return;
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t);
+          if (slideTo !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(vol, t + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        }
+
+        select() { this.tone(440, 0.07, 'sine', 0.1, 660); }
+        deselect() { this.tone(360, 0.06, 'sine', 0.07, 250); }
+        invalid() { this.tone(150, 0.12, 'triangle', 0.14, 95); }
+
+        pour(durationMs = 300) {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const dur = durationMs / 1000;
+
+          const bufferSize = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * 0.4;
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.Q.value = 3.2;
+          filter.frequency.setValueAtTime(520, now);
+          filter.frequency.exponentialRampToValueAtTime(1180, now + dur);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.16, now + 0.04);
+          gain.gain.setValueAtTime(0.14, now + dur * 0.78);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+
+          this.tone(240, dur, 'sine', 0.06, 480, 0.02);
+        }
+
+        tubeComplete() {
+          this.tone(210, 0.07, 'triangle', 0.18, 90, 0);
+          this.tone(587.33, 0.2, 'triangle', 0.14, null, 0.05);
+          this.tone(880.0, 0.3, 'sine', 0.15, null, 0.11);
+        }
+
+        win() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+            this.tone(n, 0.45, 'triangle', 0.15, null, i * 0.09);
+          });
+        }
+      }
+
+      class ConfettiFX {
+        constructor(canvas) {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext('2d');
+          this.particles = [];
+          this.running = false;
+          this.resize();
+          window.addEventListener('resize', () => this.resize());
+        }
+
+        resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.w = window.innerWidth;
+          this.h = window.innerHeight;
+          this.canvas.width = Math.floor(this.w * dpr);
+          this.canvas.height = Math.floor(this.h * dpr);
+          this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        burst() {
+          for (let i = 0; i < 90; i++) {
+            const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.5;
+            const speed = 260 + Math.random() * 440;
+            this.particles.push({
+              x: this.w * (0.25 + Math.random() * 0.5),
+              y: this.h * 0.46,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 90,
+              size: 6 + Math.random() * 6,
+              color: LIQUID_COLORS[Math.floor(Math.random() * LIQUID_COLORS.length)],
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 10,
+              life: 1.5 + Math.random() * 1.1
+            });
+          }
+          if (!this.running) {
+            this.running = true;
+            this.lastTime = performance.now();
+            requestAnimationFrame((t) => this.tick(t));
+          }
+        }
+
+        tick(now) {
+          const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+          this.lastTime = now;
+          this.ctx.clearRect(0, 0, this.w, this.h);
+
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.vy += 640 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.rot += p.vrot * dt;
+            p.life -= dt;
+            if (p.life <= 0 || p.y > this.h + 40) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+            this.ctx.save();
+            this.ctx.translate(p.x, p.y);
+            this.ctx.rotate(p.rot);
+            this.ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.7));
+            this.ctx.fillStyle = p.color;
+            this.ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+            this.ctx.restore();
+          }
+
+          if (this.particles.length > 0) {
+            requestAnimationFrame((t) => this.tick(t));
+          } else {
+            this.running = false;
+            this.ctx.clearRect(0, 0, this.w, this.h);
+          }
+        }
+      }
+
+      class SaveManager {
+        constructor() {
+          this.data = this.load();
+        }
+
+        defaultData() {
+          return {
+            currentLevel: 1,
+            unlockedLevel: 1,
+            completed: {},
+            totalMoves: 0,
+            sound: true
+          };
+        }
+
+        load() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('water_sort_save_v1');
+            if (!raw) return this.defaultData();
+            const p = JSON.parse(raw);
+            const normalizedCompleted = {};
+            if (p.completed && typeof p.completed === 'object') {
+              for (const [k, v] of Object.entries(p.completed)) {
+                if (typeof v === 'number') {
+                  normalizedCompleted[k] = { bestMoves: v, stars: 3 };
+                } else if (v && typeof v.bestMoves === 'number') {
+                  normalizedCompleted[k] = {
+                    bestMoves: v.bestMoves,
+                    stars: Math.max(1, Math.min(3, v.stars || 1))
+                  };
+                }
+              }
+            }
+            return {
+              currentLevel: Math.max(1, p.currentLevel || 1),
+              unlockedLevel: Math.max(1, p.unlockedLevel || 1),
+              completed: normalizedCompleted,
+              totalMoves: Math.max(0, p.totalMoves || 0),
+              sound: typeof p.sound === 'boolean' ? p.sound : true
+            };
+          } catch {
+            return this.defaultData();
+          }
+        }
+
+        save() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+          } catch {}
+        }
+      }
+
+      class WaterSortGame {
+        constructor() {
+          this.save = new SaveManager();
+          this.sound = new SoundEngine(this.save.data.sound);
+          this.confetti = new ConfettiFX(document.getElementById('confettiCanvas'));
+
+          this.boardEl = document.getElementById('board');
+          this.pourSvg = document.getElementById('pourSvg');
+          this.hudLevel = document.getElementById('hudLevel');
+          this.hudMoves = document.getElementById('hudMoves');
+          this.btnUndo = document.getElementById('btnUndo');
+          this.btnAddTube = document.getElementById('btnAddTube');
+          this.btnSound = document.getElementById('btnSound');
+          this.iconSoundOn = document.getElementById('iconSoundOn');
+          this.iconSoundOff = document.getElementById('iconSoundOff');
+          this.deadlockBanner = document.getElementById('deadlockBanner');
+          this.deadlockModal = document.getElementById('deadlockModal');
+          this.winModal = document.getElementById('winModal');
+          this.levelsModal = document.getElementById('levelsModal');
+          this.levelGrid = document.getElementById('levelGrid');
+          this.levelJumpInput = document.getElementById('levelJumpInput');
+          this.levelRangeLabel = document.getElementById('levelRangeLabel');
+          this.selectorStartLevel = 1;
+
+          this.level = this.save.data.currentLevel;
+          this.initialTubes = [];
+          this.tubes = [];
+          this.undoStack = [];
+          this.moves = 0;
+          this.selectedIdx = null;
+          this.extraTubeUsed = false;
+          this.won = false;
+          this.deadlockShownForState = false;
+
+          // Per-tube locking, reserved capacity, and pour queue
+          this.activeTubeOps = new Map();
+          this.reservedIncoming = new Map();
+          this.pourQueue = [];
+          this.nextPourId = 1;
+          this.activePours = new Map();
+          this.renderEpoch = 0;
+
+          this.bindEvents();
+          this.syncSoundIcon();
+          this.loadLevel(this.level);
+        }
+
+        bindEvents() {
+          const onClick = (id, fn) => {
+            document.getElementById(id).addEventListener('click', () => {
+              this.sound.unlock();
+              fn();
+            });
+          };
+
+          onClick('btnUndo', () => this.undo());
+          onClick('btnAddTube', () => this.addExtraTube());
+          onClick('btnRestart', () => this.restartLevel());
+          onClick('btnLevels', () => this.openLevelsModal());
+          onClick('btnCloseLevels', () => this.levelsModal.classList.remove('open'));
+          onClick('btnWinReplay', () => {
+            this.winModal.classList.remove('open');
+            this.restartLevel();
+          });
+          onClick('btnNextLevel', () => {
+            this.winModal.classList.remove('open');
+            this.loadLevel(this.level + 1);
+          });
+
+          onClick('btnDeadlockUndo', () => {
+            this.deadlockModal.classList.remove('open');
+            this.undo();
+          });
+          onClick('btnDeadlockAddTube', () => {
+            this.deadlockModal.classList.remove('open');
+            this.addExtraTube();
+          });
+          onClick('btnDeadlockRestart', () => {
+            this.deadlockModal.classList.remove('open');
+            this.restartLevel();
+          });
+
+          onClick('btnJumpLevel', () => this.jumpToInputLevel());
+          this.levelJumpInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              this.sound.unlock();
+              this.jumpToInputLevel();
+            }
+          });
+          onClick('btnCurrentLevel', () => {
+            this.levelsModal.classList.remove('open');
+            this.loadLevel(this.level);
+          });
+          onClick('btnNextUnplayed', () => {
+            const next = this.findNextUnplayedLevel();
+            this.levelsModal.classList.remove('open');
+            this.loadLevel(next);
+          });
+          onClick('btnPrevChunk', () => {
+            this.selectorStartLevel = Math.max(1, this.selectorStartLevel - LEVEL_CHUNK_SIZE);
+            this.renderLevelGrid();
+          });
+          onClick('btnNextChunk', () => {
+            this.selectorStartLevel += LEVEL_CHUNK_SIZE;
+            this.renderLevelGrid();
+          });
+
+          this.btnSound.addEventListener('click', () => {
+            this.sound.unlock();
+            this.save.data.sound = !this.save.data.sound;
+            this.sound.setEnabled(this.save.data.sound);
+            this.save.save();
+            this.syncSoundIcon();
+            if (this.save.data.sound) this.sound.select();
+          });
+
+          this.levelsModal.addEventListener('click', (e) => {
+            if (e.target === this.levelsModal) this.levelsModal.classList.remove('open');
+          });
+          this.deadlockModal.addEventListener('click', (e) => {
+            if (e.target === this.deadlockModal) this.deadlockModal.classList.remove('open');
+          });
+        }
+
+        syncSoundIcon() {
+          const on = this.save.data.sound;
+          this.iconSoundOn.style.display = on ? 'block' : 'none';
+          this.iconSoundOff.style.display = on ? 'none' : 'block';
+        }
+
+        getColorCountForLevel(lvl) {
+          if (lvl === 1) return 3;
+          if (lvl === 2) return 4;
+          if (lvl <= 4) return 5;
+          if (lvl <= 7) return 6;
+          if (lvl <= 11) return 7;
+          if (lvl <= 16) return 8;
+          if (lvl <= 22) return 9;
+          if (lvl <= 30) return 10;
+          if (lvl <= 40) return 11;
+          if (lvl <= 55) return 12;
+          if (lvl <= 75) return 13;
+          if (lvl <= 100) return 14;
+          if (lvl <= 150) return 15;
+          return 16;
+        }
+
+        getEmptyTubeCountForLevel(numColors) {
+          return numColors <= 12 ? 2 : 3;
+        }
+
+        generateLevel(lvl) {
+          const numColors = this.getColorCountForLevel(lvl);
+          const emptyCount = this.getEmptyTubeCountForLevel(numColors);
+          const seed = (Math.imul(lvl, 2654435761) ^ Math.imul(lvl, 2246822519)) >>> 0;
+          const rng = mulberry32(seed || 1337);
+
+          const tubes = [];
+          for (let c = 0; c < numColors; c++) tubes.push([c, c, c, c]);
+          for (let e = 0; e < emptyCount; e++) tubes.push([]);
+
+          const steps = Math.min(420, 32 + lvl * 7 + numColors * 10);
+          let lastFrom = -1, lastTo = -1;
+          for (let s = 0; s < steps; s++) {
+            const cands = [];
+            for (let f = 0; f < tubes.length; f++) {
+              if (!tubes[f].length) continue;
+              for (let t = 0; t < tubes.length; t++) {
+                if (f === t || tubes[t].length >= CAPACITY) continue;
+                if (f === lastTo && t === lastFrom) continue;
+                cands.push([f, t]);
+              }
+            }
+            if (!cands.length) break;
+            const [f, t] = cands[Math.floor(rng() * cands.length)];
+            tubes[t].push(tubes[f].pop());
+            lastFrom = f; lastTo = t;
+          }
+
+          for (let i = 0; i < tubes.length; i++) {
+            if (this.isTubeComplete(tubes[i])) {
+              const other = tubes.findIndex((t, j) => j !== i && t.length > 0 && t.length < CAPACITY);
+              if (other !== -1) {
+                const tmp = tubes[i].pop();
+                tubes[i].push(tubes[other].pop());
+                tubes[other].push(tmp);
+              }
+            }
+          }
+
+          if (this.isBoardSolved(tubes)) {
+            const a = tubes.findIndex(t => t.length === CAPACITY);
+            const b = tubes.findIndex((t, i) => t.length === CAPACITY && i !== a);
+            const e = tubes.findIndex(t => t.length === 0);
+            if (a !== -1 && b !== -1 && e !== -1) {
+              tubes[e].push(tubes[a].pop(), tubes[b].pop());
+            }
+          }
+          return tubes;
+        }
+
+        cloneTubes(tubes) {
+          return tubes.map(t => t.slice());
+        }
+
+        clearInFlightState() {
+          this.renderEpoch += 1;
+          this.activeTubeOps.clear();
+          this.reservedIncoming.clear();
+          this.pourQueue = [];
+          this.activePours.clear();
+          this.pourSvg.innerHTML = '';
+        }
+
+        loadLevel(lvl) {
+          this.level = Math.max(1, lvl);
+          this.save.data.currentLevel = this.level;
+          this.save.save();
+          this.initialTubes = this.generateLevel(this.level);
+          this.tubes = this.cloneTubes(this.initialTubes);
+          this.undoStack = [];
+          this.moves = 0;
+          this.selectedIdx = null;
+          this.extraTubeUsed = false;
+          this.won = false;
+          this.deadlockShownForState = false;
+          this.deadlockModal.classList.remove('open');
+          this.clearInFlightState();
+          this.updateHUD();
+          this.renderBoard();
+          this.updateDeadlockBanner();
+        }
+
+        restartLevel() {
+          this.clearInFlightState();
+          this.tubes = this.cloneTubes(this.initialTubes);
+          this.undoStack = [];
+          this.moves = 0;
+          this.selectedIdx = null;
+          this.extraTubeUsed = false;
+          this.won = false;
+          this.deadlockShownForState = false;
+          this.deadlockModal.classList.remove('open');
+          this.sound.deselect();
+          this.updateHUD();
+          this.renderBoard();
+          this.updateDeadlockBanner();
+        }
+
+        undo() {
+          if (!this.undoStack.length || this.won) return;
+          this.clearInFlightState();
+          const prev = this.undoStack.pop();
+          this.tubes = this.cloneTubes(prev.tubes);
+          this.moves = prev.moves;
+          this.selectedIdx = null;
+          this.deadlockShownForState = false;
+          this.deadlockModal.classList.remove('open');
+          this.sound.deselect();
+          this.updateHUD();
+          this.renderBoard();
+          this.updateDeadlockBanner();
+        }
+
+        addExtraTube() {
+          if (this.extraTubeUsed || this.won) return;
+          this.undoStack.push({ tubes: this.cloneTubes(this.tubes), moves: this.moves });
+          this.tubes.push([]);
+          this.extraTubeUsed = true;
+          this.selectedIdx = null;
+          this.deadlockShownForState = false;
+          this.deadlockModal.classList.remove('open');
+          this.sound.select();
+          this.updateHUD();
+          this.renderBoard();
+          this.updateDeadlockBanner();
+        }
+
+        isTubeBusy(idx) {
+          const ops = this.activeTubeOps.get(idx);
+          return Boolean(ops && ops.size > 0);
+        }
+
+        hasAnyActivePour() {
+          return this.activePours.size > 0;
+        }
+
+        addTubeOp(idx, pourId) {
+          if (!this.activeTubeOps.has(idx)) this.activeTubeOps.set(idx, new Set());
+          this.activeTubeOps.get(idx).add(pourId);
+          this.syncTubeBusyClasses();
+        }
+
+        removeTubeOp(idx, pourId) {
+          const ops = this.activeTubeOps.get(idx);
+          if (ops) {
+            ops.delete(pourId);
+            if (ops.size === 0) this.activeTubeOps.delete(idx);
+          }
+          this.syncTubeBusyClasses();
+        }
+
+        syncTubeBusyClasses() {
+          this.boardEl.querySelectorAll('.tube-slot').forEach(slot => {
+            const i = Number(slot.dataset.idx);
+            slot.classList.toggle('busy', this.isTubeBusy(i));
+          });
+        }
+
+        syncSelectionClasses() {
+          this.boardEl.querySelectorAll('.tube-slot').forEach(slot => {
+            const i = Number(slot.dataset.idx);
+            slot.classList.toggle('selected', i === this.selectedIdx);
+          });
+        }
+
+        isTubeComplete(tube) {
+          return tube.length === CAPACITY && tube.every(seg => seg === tube[0]);
+        }
+
+        isBoardSolved(tubes) {
+          return tubes.every(t => t.length === 0 || this.isTubeComplete(t));
+        }
+
+        getEffectiveDestState(toIdx) {
+          const dst = this.tubes[toIdx];
+          const res = this.reservedIncoming.get(toIdx);
+          const reservedCount = res ? res.count : 0;
+          const effectiveLen = dst.length + reservedCount;
+          const effectiveTop = res ? res.color : (dst.length ? dst[dst.length - 1] : null);
+          return { effectiveLen, effectiveTop, freeSpace: Math.max(0, CAPACITY - effectiveLen) };
+        }
+
+        canPour(fromIdx, toIdx) {
+          if (fromIdx === toIdx) return false;
+          const src = this.tubes[fromIdx];
+          const dst = this.tubes[toIdx];
+          if (!src || !dst || !src.length) return false;
+          const { effectiveLen, effectiveTop, freeSpace } = this.getEffectiveDestState(toIdx);
+          if (freeSpace <= 0) return false;
+          const topColor = src[src.length - 1];
+          return effectiveLen === 0 || effectiveTop === topColor;
+        }
+
+        getPourCount(fromIdx, toIdx) {
+          if (!this.canPour(fromIdx, toIdx)) return 0;
+          const src = this.tubes[fromIdx];
+          const topColor = src[src.length - 1];
+          let runLength = 0;
+          for (let i = src.length - 1; i >= 0; i--) {
+            if (src[i] === topColor) runLength++;
+            else break;
+          }
+          const { freeSpace } = this.getEffectiveDestState(toIdx);
+          return Math.min(runLength, freeSpace);
+        }
+
+        hasAnyValidMove() {
+          for (let i = 0; i < this.tubes.length; i++) {
+            const src = this.tubes[i];
+            if (!src.length || this.isTubeComplete(src)) continue;
+            for (let j = 0; j < this.tubes.length; j++) {
+              if (!this.canPour(i, j)) continue;
+              if (this.tubes[j].length === 0 && src.every(c => c === src[0])) continue;
+              return true;
+            }
+          }
+          return false;
+        }
+
+        handleTubeTap(idx) {
+          this.sound.unlock();
+          if (this.won) return;
+
+          const clicked = this.tubes[idx];
+          if (!clicked) return;
+
+          if (this.selectedIdx === null) {
+            if (!clicked.length) return;
+            this.selectedIdx = idx;
+            this.sound.select();
+            this.syncSelectionClasses();
+            return;
+          }
+
+          if (this.selectedIdx === idx) {
+            this.selectedIdx = null;
+            this.sound.deselect();
+            this.syncSelectionClasses();
+            return;
+          }
+
+          const fromIdx = this.selectedIdx;
+          const toIdx = idx;
+
+          if (this.canPour(fromIdx, toIdx)) {
+            this.selectedIdx = null;
+            this.syncSelectionClasses();
+            this.enqueueOrStartPour(fromIdx, toIdx);
+          } else {
+            this.sound.invalid();
+            if (clicked.length && !this.isTubeComplete(clicked)) {
+              this.selectedIdx = idx;
+              this.syncSelectionClasses();
+            } else {
+              const slot = this.boardEl.querySelector(`[data-idx="${idx}"]`);
+              if (slot) {
+                slot.classList.remove('shake');
+                void slot.offsetWidth;
+                slot.classList.add('shake');
+              }
+            }
+          }
+        }
+
+        enqueueOrStartPour(fromIdx, toIdx) {
+          const pourCount = this.getPourCount(fromIdx, toIdx);
+          if (pourCount <= 0) return;
+
+          const src = this.tubes[fromIdx];
+          const colorIdx = src[src.length - 1];
+          const pourId = this.nextPourId++;
+
+          const prevRes = this.reservedIncoming.get(toIdx) || { color: colorIdx, count: 0 };
+          this.reservedIncoming.set(toIdx, {
+            color: colorIdx,
+            count: prevRes.count + pourCount
+          });
+
+          const job = {
+            pourId,
+            epoch: this.renderEpoch,
+            fromIdx,
+            toIdx,
+            pourCount,
+            colorIdx
+          };
+
+          if (this.isTubeBusy(fromIdx) || this.isTubeBusy(toIdx)) {
+            this.pourQueue.push(job);
+          } else {
+            this.executePour(job);
+          }
+        }
+
+        drainQueue() {
+          if (this.won || !this.pourQueue.length) return;
+          for (let i = 0; i < this.pourQueue.length; i++) {
+            const job = this.pourQueue[i];
+            if (job.epoch !== this.renderEpoch) {
+              this.pourQueue.splice(i, 1);
+              i--;
+              continue;
+            }
+            if (!this.isTubeBusy(job.fromIdx) && !this.isTubeBusy(job.toIdx)) {
+              this.pourQueue.splice(i, 1);
+              this.executePour(job);
+              i--;
+            }
+          }
+        }
+
+        async executePour(job) {
+          const { pourId, epoch, fromIdx, toIdx, pourCount, colorIdx } = job;
+          const colorHex = LIQUID_COLORS[colorIdx % LIQUID_COLORS.length];
+
+          this.addTubeOp(fromIdx, pourId);
+          this.addTubeOp(toIdx, pourId);
+          this.activePours.set(pourId, job);
+
+          const undoSnapshot = { tubes: this.cloneTubes(this.tubes), moves: this.moves };
+
+          const srcSlot = this.boardEl.querySelector(`[data-idx="${fromIdx}"]`);
+          const dstSlot = this.boardEl.querySelector(`[data-idx="${toIdx}"]`);
+          if (!srcSlot || !dstSlot) {
+            this.finishPourCleanup(job, false, undoSnapshot);
+            return;
+          }
+
+          const srcMover = srcSlot.querySelector('.tube-mover');
+          const srcTubeEl = srcSlot.querySelector('.tube');
+          const dstTubeEl = dstSlot.querySelector('.tube');
+
+          const srcRect = srcSlot.getBoundingClientRect();
+          const dstRect = dstSlot.getBoundingClientRect();
+          const tubeW = srcTubeEl.offsetWidth || 62;
+          const tubeH = srcTubeEl.offsetHeight || 212;
+
+          const srcCx = srcRect.left + srcRect.width / 2;
+          const srcTopY = srcRect.bottom - tubeH;
+          const dstCx = dstRect.left + dstRect.width / 2;
+          const dstTopY = dstRect.bottom - tubeH;
+
+          const pouringRight = dstCx >= srcCx;
+          const tiltDeg = pouringRight ? 72 : -72;
+          const rad = (tiltDeg * Math.PI) / 180;
+
+          const lipLocalX = pouringRight ? tubeW * 0.48 : -tubeW * 0.48;
+          const lipLocalY = -tubeH * 0.5;
+
+          const cosA = Math.cos(rad);
+          const sinA = Math.sin(rad);
+          const rotLipX = lipLocalX * cosA - lipLocalY * sinA;
+          const rotLipY = lipLocalX * sinA + lipLocalY * cosA;
+
+          const targetMouthX = dstCx + (pouringRight ? -2 : 2);
+          const targetMouthY = dstTopY - 14;
+          const srcCenterY = srcTopY + tubeH / 2;
+
+          const dx = targetMouthX - srcCx - rotLipX;
+          const dy = targetMouthY - srcCenterY - rotLipY;
+
+          srcSlot.classList.remove('selected');
+          srcSlot.classList.add('elevated');
+
+          let stream = null;
+          try {
+            const liftAnim = srcMover.animate(
+              [
+                { transform: 'translate3d(0px, -24px, 0px) rotate(0deg)' },
+                { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotate(${tiltDeg}deg)` }
+              ],
+              {
+                duration: 210,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'forwards'
+              }
+            );
+            await liftAnim.finished;
+            if (epoch !== this.renderEpoch) throw new Error('stale');
+
+            const pourDuration = 190 + pourCount * 105;
+            this.sound.pour(pourDuration);
+
+            const dstStartLen = this.tubes[toIdx].length;
+            const segH = tubeH * 0.222;
+            const surfaceY = dstRect.bottom - 14 - dstStartLen * segH;
+
+            stream = document.createElementNS(SVG_NS, 'line');
+            stream.setAttribute('x1', targetMouthX.toFixed(1));
+            stream.setAttribute('y1', targetMouthY.toFixed(1));
+            stream.setAttribute('x2', targetMouthX.toFixed(1));
+            stream.setAttribute('y2', surfaceY.toFixed(1));
+            stream.setAttribute('stroke', colorHex);
+            stream.setAttribute('stroke-width', String(6 + pourCount * 1.4));
+            stream.setAttribute('stroke-linecap', 'round');
+            stream.style.opacity = '0.95';
+            this.pourSvg.appendChild(stream);
+
+            const srcSegs = Array.from(srcTubeEl.querySelectorAll('.liquid'));
+            const drainingSegs = srcSegs.slice(Math.max(0, srcSegs.length - pourCount));
+            const stepDur = pourDuration / pourCount;
+
+            const drainAnims = drainingSegs.reverse().map((el, i) =>
+              el.animate(
+                [{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }],
+                {
+                  duration: stepDur,
+                  delay: i * stepDur,
+                  easing: 'linear',
+                  fill: 'forwards'
+                }
+              )
+            );
+
+            const incomingSegs = [];
+            for (let i = 0; i < pourCount; i++) {
+              const seg = document.createElement('div');
+              seg.className = 'liquid';
+              seg.style.background = `linear-gradient(90deg, ${colorHex}dd 0%, ${colorHex} 50%, ${colorHex}cc 100%)`;
+              seg.style.transform = 'scaleY(0)';
+              dstTubeEl.appendChild(seg);
+              incomingSegs.push(seg);
+            }
+            const fillAnims = incomingSegs.map((el, i) =>
+              el.animate(
+                [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
+                {
+                  duration: stepDur,
+                  delay: i * stepDur,
+                  easing: 'ease-out',
+                  fill: 'forwards'
+                }
+              )
+            );
+
+            await Promise.all([
+              ...drainAnims.map(a => a.finished),
+              ...fillAnims.map(a => a.finished)
+            ]);
+            if (epoch !== this.renderEpoch) throw new Error('stale');
+
+            if (stream) { stream.remove(); stream = null; }
+
+            const returnAnim = srcMover.animate(
+              [
+                { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotate(${tiltDeg}deg)` },
+                { transform: 'translate3d(0px, 0px, 0px) rotate(0deg)' }
+              ],
+              {
+                duration: 210,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'forwards'
+              }
+            );
+            await returnAnim.finished;
+            if (epoch !== this.renderEpoch) throw new Error('stale');
+
+            this.finishPourCleanup(job, true, undoSnapshot);
+          } catch {
+            if (stream) stream.remove();
+            this.finishPourCleanup(job, false, undoSnapshot);
+          }
+        }
+
+        finishPourCleanup(job, committed, undoSnapshot) {
+          const { pourId, epoch, fromIdx, toIdx, pourCount } = job;
+
+          const res = this.reservedIncoming.get(toIdx);
+          if (res) {
+            const nextCount = res.count - pourCount;
+            if (nextCount <= 0) this.reservedIncoming.delete(toIdx);
+            else this.reservedIncoming.set(toIdx, { color: res.color, count: nextCount });
+          }
+
+          if (committed && epoch === this.renderEpoch) {
+            this.undoStack.push(undoSnapshot);
+            const src = this.tubes[fromIdx];
+            const dst = this.tubes[toIdx];
+            for (let i = 0; i < pourCount && src.length && dst.length < CAPACITY; i++) {
+              dst.push(src.pop());
+            }
+            this.moves += 1;
+            this.save.data.totalMoves += 1;
+            this.save.save();
+
+            const completedDst = this.isTubeComplete(dst);
+            if (completedDst && !this.isBoardSolved(this.tubes)) {
+              this.sound.tubeComplete();
+            }
+          }
+
+          this.activePours.delete(pourId);
+          this.removeTubeOp(fromIdx, pourId);
+          this.removeTubeOp(toIdx, pourId);
+
+          if (epoch !== this.renderEpoch) return;
+
+          this.updateHUD();
+          this.renderBoard();
+          this.updateDeadlockBanner();
+
+          if (committed && !this.hasAnyActivePour() && !this.pourQueue.length && this.isBoardSolved(this.tubes)) {
+            this.onLevelWin();
+          } else {
+            this.drainQueue();
+          }
+        }
+
+        onLevelWin() {
+          this.won = true;
+          this.deadlockModal.classList.remove('open');
+          this.sound.win();
+          this.confetti.burst();
+
+          const numColors = this.getColorCountForLevel(this.level);
+          const parMoves = numColors * 3 + 2;
+          const stars = this.moves <= parMoves ? 3 : (this.moves <= Math.ceil(parMoves * 1.35) ? 2 : 1);
+
+          const prev = this.save.data.completed[this.level];
+          const bestMoves = prev ? Math.min(prev.bestMoves, this.moves) : this.moves;
+          const bestStars = prev ? Math.max(prev.stars, stars) : stars;
+          this.save.data.completed[this.level] = { bestMoves, stars: bestStars };
+
+          if (this.level + 1 > this.save.data.unlockedLevel) {
+            this.save.data.unlockedLevel = this.level + 1;
+          }
+          this.save.save();
+
+          document.getElementById('winSub').textContent = `Level ${this.level} complete`;
+          document.getElementById('winMoves').textContent = this.moves;
+          document.getElementById('winBest').textContent = bestMoves;
+          document.getElementById('winStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+          setTimeout(() => this.winModal.classList.add('open'), 380);
+        }
+
+        updateHUD() {
+          this.hudLevel.textContent = this.level;
+          this.hudMoves.textContent = this.moves;
+          this.btnUndo.disabled = this.undoStack.length === 0 || this.won;
+          this.btnAddTube.disabled = this.extraTubeUsed || this.won;
+        }
+
+        updateDeadlockBanner() {
+          if (this.hasAnyActivePour() || this.pourQueue.length > 0) {
+            this.deadlockBanner.classList.remove('show');
+            return;
+          }
+          const deadlocked = !this.won && !this.isBoardSolved(this.tubes) && !this.hasAnyValidMove();
+          this.deadlockBanner.classList.toggle('show', deadlocked);
+          if (deadlocked && !this.deadlockShownForState) {
+            this.deadlockShownForState = true;
+            setTimeout(() => {
+              if (!this.won && !this.hasAnyValidMove() && !this.hasAnyActivePour()) {
+                this.deadlockModal.classList.add('open');
+              }
+            }, 320);
+          } else if (!deadlocked) {
+            this.deadlockShownForState = false;
+          }
+        }
+
+        renderBoard() {
+          const frag = document.createDocumentFragment();
+          const all = this.tubes.map((tube, idx) => ({ tube, idx }));
+          const maxPerRow = window.innerWidth <= 520 ? 5 : 8;
+          const rows = [];
+          for (let i = 0; i < all.length; i += maxPerRow) {
+            rows.push(all.slice(i, i + maxPerRow));
+          }
+
+          rows.forEach(rowItems => {
+            const rowEl = document.createElement('div');
+            rowEl.className = 'tube-row';
+
+            rowItems.forEach(({ tube, idx }) => {
+              const slot = document.createElement('div');
+              slot.className = 'tube-slot';
+              slot.dataset.idx = String(idx);
+              if (this.selectedIdx === idx) slot.classList.add('selected');
+              if (this.isTubeComplete(tube)) slot.classList.add('completed');
+              if (this.isTubeBusy(idx)) slot.classList.add('busy');
+
+              const badge = document.createElement('div');
+              badge.className = 'complete-badge';
+              badge.textContent = '✓';
+
+              const mover = document.createElement('div');
+              mover.className = 'tube-mover';
+
+              const rim = document.createElement('div');
+              rim.className = 'tube-rim';
+
+              const tubeEl = document.createElement('div');
+              tubeEl.className = 'tube';
+
+              tube.forEach(colorIdx => {
+                const seg = document.createElement('div');
+                seg.className = 'liquid';
+                const c = LIQUID_COLORS[colorIdx % LIQUID_COLORS.length];
+                seg.style.background = `linear-gradient(90deg, ${c}dd 0%, ${c} 50%, ${c}cc 100%)`;
+                tubeEl.appendChild(seg);
+              });
+
+              mover.appendChild(rim);
+              mover.appendChild(tubeEl);
+              slot.appendChild(badge);
+              slot.appendChild(mover);
+
+              slot.addEventListener('click', () => this.handleTubeTap(idx));
+              rowEl.appendChild(slot);
+            });
+
+            frag.appendChild(rowEl);
+          });
+
+          this.boardEl.replaceChildren(frag);
+        }
+
+        findNextUnplayedLevel() {
+          const unlocked = this.save.data.unlockedLevel;
+          for (let lvl = 1; lvl <= unlocked; lvl++) {
+            if (!this.save.data.completed[lvl]) return lvl;
+          }
+          return unlocked;
+        }
+
+        jumpToInputLevel() {
+          const target = Math.floor(Number(this.levelJumpInput.value));
+          if (!Number.isFinite(target) || target < 1) return;
+          const clamped = Math.min(target, this.save.data.unlockedLevel);
+          this.levelsModal.classList.remove('open');
+          this.loadLevel(clamped);
+        }
+
+        renderLevelGrid() {
+          this.levelGrid.innerHTML = '';
+          const unlocked = this.save.data.unlockedLevel;
+          const start = Math.max(1, this.selectorStartLevel);
+          const end = start + LEVEL_CHUNK_SIZE - 1;
+          this.levelRangeLabel.textContent = `Levels ${start} – ${end} (Unlocked: ${unlocked})`;
+
+          for (let lvl = start; lvl <= end; lvl++) {
+            const tile = document.createElement('button');
+            const isLocked = lvl > unlocked;
+            const comp = this.save.data.completed[lvl];
+            const isDone = Boolean(comp);
+            const isCurrent = lvl === this.level;
+            const isMilestone = MILESTONES.has(lvl);
+
+            tile.className = 'lvl-tile';
+            if (isLocked) tile.classList.add('locked');
+            if (isDone) tile.classList.add('done');
+            if (isCurrent) tile.classList.add('current');
+            if (isMilestone) tile.classList.add('milestone');
+
+            if (isMilestone) {
+              const tag = document.createElement('span');
+              tag.className = 'lvl-milestone-tag';
+              tag.textContent = `L${lvl}`;
+              tile.appendChild(tag);
+            }
+
+            const num = document.createElement('div');
+            num.textContent = lvl;
+            tile.appendChild(num);
+
+            if (isDone) {
+              const stars = document.createElement('div');
+              stars.className = 'lvl-stars';
+              stars.textContent = '★'.repeat(comp.stars) + '☆'.repeat(3 - comp.stars);
+              tile.appendChild(stars);
+
+              const best = document.createElement('div');
+              best.className = 'lvl-best';
+              best.textContent = `${comp.bestMoves} mv`;
+              tile.appendChild(best);
+            }
+
+            if (!isLocked) {
+              tile.addEventListener('click', () => {
+                this.sound.unlock();
+                this.sound.select();
+                this.levelsModal.classList.remove('open');
+                this.loadLevel(lvl);
+              });
+            }
+
+            this.levelGrid.appendChild(tile);
+          }
+        }
+
+        openLevelsModal() {
+          this.selectorStartLevel = Math.floor((this.level - 1) / LEVEL_CHUNK_SIZE) * LEVEL_CHUNK_SIZE + 1;
+          this.levelJumpInput.value = this.level;
+          this.levelJumpInput.max = String(this.save.data.unlockedLevel);
+          this.renderLevelGrid();
+          this.levelsModal.classList.add('open');
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        new WaterSortGame();
+      });
+    })();
+  </script>
+</body>
+</html>
