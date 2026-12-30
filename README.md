@@ -1,2 +1,2 @@
 # watersort
-Web based water sorting game
+Web based water sorting game with infinite levels
