@@ -1372,12 +1372,52 @@
           return tubes.every(t => t.length === 0 || this.isTubeComplete(t));
         }
 
+        getReservedList(toIdx) {
+          let list = this.reservedIncoming.get(toIdx);
+          if (!list) {
+            list = [];
+            this.reservedIncoming.set(toIdx, list);
+          }
+          return list;
+        }
+
+        addReservation(toIdx, pourId, color, count) {
+          const list = this.getReservedList(toIdx);
+          list.push({ pourId, color, count });
+        }
+
+        consumeReservation(toIdx, pourId, count) {
+          const list = this.reservedIncoming.get(toIdx);
+          if (!list || !list.length) return;
+          const idx = list.findIndex(r => r.pourId === pourId);
+          if (idx !== -1) {
+            const r = list[idx];
+            const rem = r.count - count;
+            if (rem <= 0) list.splice(idx, 1);
+            else r.count = rem;
+          } else {
+            // Fallback FIFO drain
+            let remToDrop = count;
+            while (remToDrop > 0 && list.length > 0) {
+              const head = list[0];
+              if (head.count <= remToDrop) {
+                remToDrop -= head.count;
+                list.shift();
+              } else {
+                head.count -= remToDrop;
+                remToDrop = 0;
+              }
+            }
+          }
+          if (!list.length) this.reservedIncoming.delete(toIdx);
+        }
+
         getEffectiveDestState(toIdx) {
           const dst = this.tubes[toIdx];
-          const res = this.reservedIncoming.get(toIdx);
-          const reservedCount = res ? res.count : 0;
+          const list = this.reservedIncoming.get(toIdx) || [];
+          const reservedCount = list.reduce((sum, r) => sum + r.count, 0);
           const effectiveLen = dst.length + reservedCount;
-          const effectiveTop = res ? res.color : (dst.length ? dst[dst.length - 1] : null);
+          const effectiveTop = list.length ? list[list.length - 1].color : (dst.length ? dst[dst.length - 1] : null);
           return { effectiveLen, effectiveTop, freeSpace: Math.max(0, CAPACITY - effectiveLen) };
         }
 
@@ -1471,11 +1511,7 @@
           const colorIdx = src[src.length - 1];
           const pourId = this.nextPourId++;
 
-          const prevRes = this.reservedIncoming.get(toIdx) || { color: colorIdx, count: 0 };
-          this.reservedIncoming.set(toIdx, {
-            color: colorIdx,
-            count: prevRes.count + pourCount
-          });
+          this.addReservation(toIdx, pourId, colorIdx, pourCount);
 
           const job = {
             pourId,
@@ -1486,7 +1522,8 @@
             colorIdx
           };
 
-          if (this.hasAnyActivePour() || this.pourQueue.length > 0 || this.isTubeBusy(fromIdx) || this.isTubeBusy(toIdx)) {
+          // Allow parallel pours on independent tubes; queue only when a shared tube is busy
+          if (this.isTubeBusy(fromIdx) || this.isTubeBusy(toIdx)) {
             this.pourQueue.push(job);
           } else {
             this.executePour(job);
@@ -1494,37 +1531,34 @@
         }
 
         drainQueue() {
-          if (this.won || this.hasAnyActivePour() || !this.pourQueue.length) return;
-          while (this.pourQueue.length > 0) {
-            const job = this.pourQueue.shift();
-            if (job.epoch !== this.renderEpoch) continue;
-
-            // Release its provisional reservation before re-validating against actual board state
-            const res = this.reservedIncoming.get(job.toIdx);
-            if (res) {
-              const nextCount = res.count - job.pourCount;
-              if (nextCount <= 0) this.reservedIncoming.delete(job.toIdx);
-              else this.reservedIncoming.set(job.toIdx, { color: res.color, count: nextCount });
+          if (this.won || !this.pourQueue.length) return;
+          for (let i = 0; i < this.pourQueue.length; i++) {
+            const job = this.pourQueue[i];
+            if (job.epoch !== this.renderEpoch) {
+              this.pourQueue.splice(i, 1);
+              i--;
+              continue;
             }
+            if (this.isTubeBusy(job.fromIdx) || this.isTubeBusy(job.toIdx)) continue;
 
+            this.pourQueue.splice(i, 1);
+            i--;
+
+            // Release this job's reservation temporarily to re-verify against current state
+            this.consumeReservation(job.toIdx, job.pourId, job.pourCount);
             if (!this.canPour(job.fromIdx, job.toIdx)) continue;
             const freshCount = this.getPourCount(job.fromIdx, job.toIdx);
             if (freshCount <= 0) continue;
 
             const src = this.tubes[job.fromIdx];
             const freshColor = src[src.length - 1];
-            const prevRes = this.reservedIncoming.get(job.toIdx) || { color: freshColor, count: 0 };
-            this.reservedIncoming.set(job.toIdx, {
-              color: freshColor,
-              count: prevRes.count + freshCount
-            });
+            this.addReservation(job.toIdx, job.pourId, freshColor, freshCount);
 
             this.executePour({
               ...job,
               pourCount: freshCount,
               colorIdx: freshColor
             });
-            return;
           }
         }
 
@@ -1795,12 +1829,7 @@
           const { pourId, epoch, fromIdx, toIdx, pourCount } = job;
           let filledColor = null;
 
-          const res = this.reservedIncoming.get(toIdx);
-          if (res) {
-            const nextCount = res.count - pourCount;
-            if (nextCount <= 0) this.reservedIncoming.delete(toIdx);
-            else this.reservedIncoming.set(toIdx, { color: res.color, count: nextCount });
-          }
+          this.consumeReservation(toIdx, pourId, pourCount);
 
           if (committed && epoch === this.renderEpoch) {
             this.undoStack.push(undoSnapshot);
@@ -1951,6 +1980,21 @@
 
             frag.appendChild(rowEl);
           });
+
+          const busySlots = new Map();
+          this.boardEl.querySelectorAll('.tube-slot.busy').forEach(existing => {
+            const idx = existing.dataset.idx;
+            if (existing.querySelector('svg') || existing.classList.contains('elevated')) {
+              busySlots.set(idx, existing);
+            }
+          });
+
+          if (busySlots.size > 0) {
+            frag.querySelectorAll('.tube-slot').forEach(newSlot => {
+              const preserved = busySlots.get(newSlot.dataset.idx);
+              if (preserved) newSlot.replaceWith(preserved);
+            });
+          }
 
           this.boardEl.replaceChildren(frag);
         }
