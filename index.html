@@ -1486,7 +1486,7 @@
             colorIdx
           };
 
-          if (this.isTubeBusy(fromIdx) || this.isTubeBusy(toIdx)) {
+          if (this.hasAnyActivePour() || this.pourQueue.length > 0 || this.isTubeBusy(fromIdx) || this.isTubeBusy(toIdx)) {
             this.pourQueue.push(job);
           } else {
             this.executePour(job);
@@ -1494,19 +1494,37 @@
         }
 
         drainQueue() {
-          if (this.won || !this.pourQueue.length) return;
-          for (let i = 0; i < this.pourQueue.length; i++) {
-            const job = this.pourQueue[i];
-            if (job.epoch !== this.renderEpoch) {
-              this.pourQueue.splice(i, 1);
-              i--;
-              continue;
+          if (this.won || this.hasAnyActivePour() || !this.pourQueue.length) return;
+          while (this.pourQueue.length > 0) {
+            const job = this.pourQueue.shift();
+            if (job.epoch !== this.renderEpoch) continue;
+
+            // Release its provisional reservation before re-validating against actual board state
+            const res = this.reservedIncoming.get(job.toIdx);
+            if (res) {
+              const nextCount = res.count - job.pourCount;
+              if (nextCount <= 0) this.reservedIncoming.delete(job.toIdx);
+              else this.reservedIncoming.set(job.toIdx, { color: res.color, count: nextCount });
             }
-            if (!this.isTubeBusy(job.fromIdx) && !this.isTubeBusy(job.toIdx)) {
-              this.pourQueue.splice(i, 1);
-              this.executePour(job);
-              i--;
-            }
+
+            if (!this.canPour(job.fromIdx, job.toIdx)) continue;
+            const freshCount = this.getPourCount(job.fromIdx, job.toIdx);
+            if (freshCount <= 0) continue;
+
+            const src = this.tubes[job.fromIdx];
+            const freshColor = src[src.length - 1];
+            const prevRes = this.reservedIncoming.get(job.toIdx) || { color: freshColor, count: 0 };
+            this.reservedIncoming.set(job.toIdx, {
+              color: freshColor,
+              count: prevRes.count + freshCount
+            });
+
+            this.executePour({
+              ...job,
+              pourCount: freshCount,
+              colorIdx: freshColor
+            });
+            return;
           }
         }
 
@@ -1705,7 +1723,8 @@
             this.sound.pour(pourDuration);
 
             const dstStartLen = this.tubes[toIdx].length;
-            const segH = tubeH * 0.222;
+            const dstFirstSeg = dstTubeEl.querySelector('.liquid');
+            const segH = dstFirstSeg ? dstFirstSeg.getBoundingClientRect().height : tubeH * 0.222;
             const surfaceY = dstRect.bottom - 14 - dstStartLen * segH;
 
             stream = document.createElementNS(SVG_NS, 'line');
